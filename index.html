@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang = "en">
+    <head>
+        <meta charset= "utf-8">
+        <title>Green Promise</title>
+
+        <link rel ="stylesheet"
+         href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+        <style>
+           html, body {
+                height: 100%;
+                font-family: Arial, sans-serif;
+                margin: 0;
+                padding: 0;
+                background: #f4fff6;
+            }
+            #container {display: flex; flex-wrap: wrap; }
+
+            #map {
+                flex: 2;;
+                min-width: 400px;
+                height: 100vh;
+                width: 100%;
+                margin: 20px auto;
+                border-radius: 10px;
+                border: 2px solid #ccc;
+            }
+
+            #dashboard {
+                flex: 1;
+                min-width: 300px;
+                padding: 10px;
+                border: 2px solid #ccc;
+                margin-left: 10px;
+                height: 600px;
+                overflow-y: auto;  
+                background: #f9f9f9;
+            }
+
+            input,button {display: block;
+            margin: 5px 0;
+            padding: 5px;
+            width: 95px;
+            }
+            button {background-color: #4CAF50;
+             color: white; border: none; cursor: pointer;}
+             button:hover {background-color: #45a049}
+        </style>
+        </head>
+        <body>
+            <h1>Green Promise 🌱</h1>
+            <h2>Interactive Map + Dashboard</h2>
+            <P>Click on the map to see suggested green energy for that location</P>
+
+            <div id = "container">
+            <div id = "map"></div>
+            <div id = "dashboard">
+                <h3>Clicked Locations</h3>
+                <ul id ="locationList"><ul></ul>
+
+                <h3>Energy Counts</h3>
+                <p>Solar: <span id="solarCount">0</span></p>
+                <p>Wind: <span id="windCount">0</span></p>
+                <p>Hydro: <span id="hydroCount">0</span></p>
+
+                <h3>Request Green Energy Support</h3>
+                <form id="requestForm">
+                <input type="text" id="name" placeholder="Your Name" required>
+                <input type="text" id="location" placeholder="Location" required>
+                <button type="submit">Submit</button>
+           </form>
+          </div>
+          </div>
+
+            <script
+            src ="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+           <script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+  import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-analytics.js";
+  import { getFirestore, collection, addDoc, serverTimestamp, getDocs, query, orderBy} 
+    from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBK7c9Ud_q4mWR_rgD7-0z-8KldyZAQhKY",
+    authDomain: "greenpromise-a02a8.firebaseapp.com",
+    projectId: "greenpromise-a02a8",
+    storageBucket: "greenpromise-a02a8.appspot.com",
+    messagingSenderId: "942891257308",
+    appId: "1:942891257308:web:55b89ac8e73fc11d599319",
+    measurementId: "G-FFPCZNFHTE"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const analytics = getAnalytics(app);
+  const db = getFirestore(app);
+
+  console.log("Firebase initialized");
+
+  // MAP (this was never running before)
+  const map = L.map("map").setView([20.5937, 78.9629], 5);
+
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "©️ OpenStreetMap"
+  }).addTo(map);
+
+  console.log("Map loaded");
+
+
+    // -----------------------------
+    // 3️⃣ Dashboard variables
+    // -----------------------------
+     let solar =0, hydro=0, wind =0;
+  // 1. Mark as async so await works
+async function suggestEnergy(lat, lng) {
+    let energy = "";
+
+    // 2. Logic to determine energy type
+    if (lat > 20 && lat < 30) {
+        energy = "Solar";
+    } else if (lat < 20) {
+        energy = "Wind";
+    } else {
+        energy = "Hydro";
+    }
+
+    alert("Suggested energy: " + energy);
+
+    // 3. Map Marker
+    L.marker([lat, lng]).addTo(map)
+        .bindPopup(`<b>Energy:</b> ${energy}`)
+        .openPopup();
+
+    // 4. Update UI
+    updateDashboard(lat, lng, energy);
+
+    // 5. Save to Firebase
+    try {
+        await addDoc(collection(db, "locations"), {
+            lat: lat,
+            lng: lng,
+            energy: energy,
+            timestamp: serverTimestamp()
+        });
+        console.log("Document written!");
+    } catch (e) {
+        console.error("Error adding document: ", e);
+    }
+}
+
+// Map Click Listener
+map.on("click", async function (e) {
+    const lat = e.latlng.lat;
+    const lng = e.latlng.lng;
+    // Call the function once
+    await suggestEnergy(lat, lng); 
+});
+
+// 3. UI Update function
+function updateDashboard(lat, lng, energy) {
+    // Add to the list
+    const li = document.createElement("li");
+    li.textContent = `${lat.toFixed(4)}, ${lng.toFixed(4)} -> ${energy}`;
+    document.getElementById("locationList").appendChild(li);
+
+    // Increment counters and update text on screen
+    if (energy === "Solar") {
+        solar++;
+        document.getElementById("solarCount").textContent = solar;
+    } else if (energy === "Wind") {
+        wind++;
+        document.getElementById("windCount").textContent = wind;
+    } else {
+        hydro++;
+        document.getElementById("hydroCount").textContent = hydro;
+    }
+}
+
+// 4. Map Click Listener
+map.on("click", function (e) {
+    const lat = e.latlng.lat;
+    const lng = e.latlng.lng;
+    
+    // Call the function once per click
+    suggestEnergy(lat, lng);
+});
+
+      
+    
+
+    // -----------------------------
+    // 5️⃣ Load saved markers from Firebase
+    // -----------------------------
+    async function loadSavedLocations() {
+  const q = query(
+    collection(db, "locations"),
+    orderBy("timestamp")
+  );
+
+  const snapshot = await getDocs(q);
+
+  snapshot.forEach(doc => {
+    const data = doc.data();
+    L.marker([data.lat, data.lng]).addTo(map);
+    updateDashboard(data.lat, data.lng, data.energy);
+  });
+}
+
+loadSavedLocations();
+
+    // -----------------------------
+    // 6️⃣ Request Form
+    // -----------------------------
+      document.getElementById("requestForm").addEventListener("submit", async function (e) {
+  e.preventDefault();
+
+  const name = document.getElementById("name").value;
+  const location = document.getElementById("location").value;
+
+  await addDoc(collection(db, "requests"), {
+    name: name,
+    location: location,
+    timestamp: serverTimestamp()
+  });
+
+  alert("Request submitted successfully!");
+  document.getElementById("requestForm").reset();
+});
+            </script>
+   
+            </script>
+        </body>
+</html>
